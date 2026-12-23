@@ -26,4 +26,9 @@ class TournamentTeam extends Model
     {
         return $this->hasMany(TournamentPlayer::class)->orderBy('id');
     }
+
+    public function bowlingProofs(): HasMany
+    {
+        return $this->hasMany(TournamentBowlingProof::class)->latest('id');
+    }
 }

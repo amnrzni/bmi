@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\BowlingProofController;
 use App\Http\Controllers\Auth\SsoController;
 use App\Http\Controllers\ConsentController;
 use App\Livewire\Analytics;
@@ -12,6 +13,7 @@ use App\Livewire\Merdeka\Results;
 use App\Livewire\MyProgress;
 use App\Livewire\Roster;
 use App\Livewire\RosterImport;
+use App\Livewire\Tournaments\Bowling as TournamentBowling;
 use App\Livewire\Tournaments\Index as TournamentIndex;
 use App\Livewire\Tournaments\Setup as TournamentSetup;
 use App\Livewire\Tournaments\Show as TournamentShow;
@@ -40,6 +42,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/consent', [ConsentController::class, 'show'])->name('consent.show');
     Route::post('/consent', [ConsentController::class, 'store'])->name('consent.store');
     Route::post('/withdraw', [ConsentController::class, 'withdraw'])->name('consent.withdraw');
+
+    // Bowling proof photos. Outside `consented`: a captain is there to key in a
+    // team's scores, not to join the challenge. The controller checks the team.
+    Route::get('/tournaments/proofs/{proof}', BowlingProofController::class)->name('tournaments.proof');
 
     Route::middleware('consented')->group(function () {
         Route::get('/', Home::class)->name('home');
@@ -76,6 +82,7 @@ Route::middleware('auth')->group(function () {
  */
 Route::get('/tournaments', TournamentIndex::class)->name('tournaments.index');
 Route::get('/tournaments/{tournament}', TournamentShow::class)->name('tournaments.show');
+Route::get('/tournaments/{tournament}/bowling', TournamentBowling::class)->name('tournaments.bowling');
 
 // ------------------------------------------------- Merdeka corner contest
 

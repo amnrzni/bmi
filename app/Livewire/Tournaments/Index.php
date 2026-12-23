@@ -27,6 +27,9 @@ class Index extends Component
     #[Validate('nullable|string|max:255')]
     public string $location = '';
 
+    #[Validate('required|in:group,bowling')]
+    public string $format = 'group';
+
     private function isAdmin(): bool
     {
         return (bool) auth()->user()?->can('manage-tournaments');
@@ -36,7 +39,7 @@ class Index extends Component
     {
         abort_unless($this->isAdmin(), 403);
 
-        $this->reset('name', 'startsAt', 'location');
+        $this->reset('name', 'startsAt', 'location', 'format');
         $this->resetValidation();
         $this->showForm = true;
     }
@@ -59,6 +62,7 @@ class Index extends Component
             'slug' => Tournament::slugFor($this->name),
             'starts_at' => $this->startsAt ?: null,
             'location' => trim($this->location) ?: null,
+            'format' => $this->format,
             'created_by_user_id' => auth()->id(),
         ]);
 
@@ -68,7 +72,7 @@ class Index extends Component
     public function render()
     {
         return view('livewire.tournaments.index', [
-            'tournaments' => Tournament::withCount(['teams', 'fixtures'])
+            'tournaments' => Tournament::withCount(['teams', 'fixtures', 'players'])
                 ->orderByDesc('starts_at')
                 ->orderByDesc('id')
                 ->get(),

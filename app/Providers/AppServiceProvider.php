@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\TournamentTeam;
 use App\Models\User;
 use App\Models\WeighIn;
 use App\Services\Sso\QcxisSsoDriver;
@@ -67,6 +68,14 @@ class AppServiceProvider extends ServiceProvider
         // Tournament setup, scores, captains and attendance. Watching needs no
         // ability at all — the tournament pages are public.
         Gate::define('manage-tournaments', fn (User $user) => false);
+
+        // Bowling scores and proof photos for one team: that team's captain,
+        // signed in as themselves. Admins pass via the Gate::before above, so
+        // they can still correct a team whose captain's phone has died.
+        Gate::define('score-bowling-team', fn (User $user, TournamentTeam $team) => $team->players()
+            ->where('user_id', $user->id)
+            ->where('is_captain', true)
+            ->exists());
 
         // There is deliberately no ability for judging itself: judges are not
         // app users at all. They sign in with an email at /merdeka and are held

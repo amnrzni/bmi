@@ -220,6 +220,15 @@ tournaments are expected, so it is a list of tournaments rather than one hardcod
   and that member matches no other name. Everything else is listed for an admin to add by hand.
   Re-runnable once the roster is filled in. Use `--dry-run` first.
 
+## 14. Bowling tournaments (KUDETAH Bowling, 23 Dec 2026)
+
+- **One tournaments system, a `format` column.** Bowling reuses teams, squads, captains and the programme; only scoring differs (two games per bowler, pins not goals). `/tournaments/{slug}` redirects a bowling tournament to `/tournaments/{slug}/bowling`.
+- **Captains sign in with their staff account instead of the mockup's PINs.** Every score write checks the `score-bowling-team` gate on the server against the player's own team, not the team shown on screen. Admins can correct any team. A PIN in a single-file page is visible to anyone who views the source.
+- **Guests are players with a null `user_id` and a `guest_name`.** They can bowl and be scored but can't captain, because a captain must be able to sign in. An admin can link a guest to a roster member on the setup screen, and their scores move with them.
+- **Proof is a photo, not OCR.** It is stored on the private `local` disk and served only to admins and that team's captain.
+- **Scores save as each box is left.** Viewers poll every 15s. A scorer's Matches tab doesn't poll, so a refresh can't land mid-entry.
+- **The mockup's per-player lane** (each bowler's own lane within the team's pair) isn't stored. Only the team's lane pair is.
+
 ## Still open
 
 1. **The real roster** — names, departments, heights, team assignments. Placeholder data seeded

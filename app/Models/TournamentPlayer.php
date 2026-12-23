@@ -5,8 +5,12 @@ namespace App\Models;
 use App\Enums\Division;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** A roster member placed in a tournament squad. */
+/**
+ * Someone in a tournament squad: a roster member, or — in bowling — a guest
+ * known only by name. A guest can't sign in, so can't be the one keying in.
+ */
 class TournamentPlayer extends Model
 {
     protected $guarded = ['id'];
@@ -36,8 +40,22 @@ class TournamentPlayer extends Model
         return $this->belongsTo(User::class)->withTrashed();
     }
 
+    public function bowlingGames(): HasMany
+    {
+        return $this->hasMany(TournamentBowlingGame::class);
+    }
+
+    public function isGuest(): bool
+    {
+        return $this->user_id === null;
+    }
+
     public function displayName(): string
     {
+        if ($this->isGuest()) {
+            return $this->guest_name ?: 'Guest';
+        }
+
         return $this->user?->displayName() ?? 'Removed member';
     }
 }

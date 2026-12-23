@@ -21,6 +21,9 @@ class Tournament extends Model
     /** Row styles for the running order. Display only; nothing keys on them. */
     public const PROGRAMME_KINDS = ['general', 'match', 'break', 'final'];
 
+    /** Round-robin with finals (Bola Baling), or individual pins (bowling). */
+    public const FORMATS = ['group' => 'Group & final', 'bowling' => 'Bowling'];
+
     protected function casts(): array
     {
         return [
@@ -52,6 +55,17 @@ class Tournament extends Model
     public function finals(): HasMany
     {
         return $this->hasMany(TournamentFinal::class);
+    }
+
+    public function isBowling(): bool
+    {
+        return $this->format === 'bowling';
+    }
+
+    /** The public page for this tournament, whichever format it is. */
+    public function publicUrl(): string
+    {
+        return route($this->isBowling() ? 'tournaments.bowling' : 'tournaments.show', $this);
     }
 
     public function createdBy(): BelongsTo

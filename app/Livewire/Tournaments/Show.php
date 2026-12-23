@@ -55,6 +55,14 @@ class Show extends Component
 
     public function mount(): void
     {
+        // One link per tournament, whatever the format: a shared bowling link
+        // lands on the bowling page.
+        if ($this->tournament->isBowling()) {
+            $this->redirectRoute('tournaments.bowling', $this->tournament);
+
+            return;
+        }
+
         // The query string is typed by whoever shared the link.
         $this->tab = array_key_exists($this->tab, self::TABS) ? $this->tab : 'programme';
         $this->division = $this->currentDivision()->value;

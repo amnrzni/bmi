@@ -10,7 +10,7 @@
 @endphp
 
 <div class="mx-auto max-w-4xl px-5 py-12 pb-20">
-    <a href="{{ route('tournaments.show', $tournament) }}"
+    <a href="{{ $tournament->publicUrl() }}"
        class="font-cond text-sm tracking-wide text-bone-dim uppercase transition hover:text-gold">‹ Back to the tournament</a>
 
     <x-ui.eyebrow class="mt-6 text-center">Setup</x-ui.eyebrow>
@@ -54,6 +54,9 @@
     <p class="-mt-1 mb-4 font-cond text-sm tracking-wide text-bone-dim">
         Players come from the roster, and each person can be in one squad per tournament. Captains and attendance are
         set on the tournament page's Roster tab.
+        @if ($tournament->isBowling())
+            Guests who aren't on the roster can be added by name, but a captain must be on the roster to sign in.
+        @endif
     </p>
 
     <div class="grid gap-3.5 sm:grid-cols-2">
@@ -70,6 +73,14 @@
                 </div>
                 @error("teamNames.{$team->id}") <p class="{{ $error }} px-4">{{ $message }}</p> @enderror
 
+                @if ($tournament->isBowling())
+                    <div class="flex items-center gap-2 border-b border-ink-3 px-4 py-2">
+                        <label for="team-lane-{{ $team->id }}" class="font-cond text-xs tracking-label text-bone-dim uppercase">Lane</label>
+                        <input id="team-lane-{{ $team->id }}" type="text" wire:model="teamLanes.{{ $team->id }}"
+                               wire:blur="saveLane({{ $team->id }})" placeholder="e.g. 1 &amp; 2" class="{{ $inputClass }}">
+                    </div>
+                @endif
+
                 @foreach (Division::cases() as $division)
                     @php $squad = $team->players->filter(fn ($p) => $p->division === $division); @endphp
                     <div class="px-4 pt-3">
@@ -79,7 +90,24 @@
                         @forelse ($squad as $player)
                             <div class="flex items-center justify-between gap-2 border-b border-ink-3 py-1.5 last:border-b-0"
                                  wire:key="setup-player-{{ $player->id }}">
-                                <span class="min-w-0 truncate font-cond text-[15px] tracking-wide uppercase">{{ $player->displayName() }}</span>
+                                <span class="min-w-0 truncate font-cond text-[15px] tracking-wide uppercase">
+                                    {{ $player->displayName() }}
+                                    @if ($player->isGuest()) <span class="text-[11px] text-bone-dim">· guest</span> @endif
+                                </span>
+                                @if ($player->isGuest())
+                                    <span class="flex flex-none items-center gap-1">
+                                        <label for="link-{{ $player->id }}" class="sr-only">Link {{ $player->displayName() }} to a roster member</label>
+                                        <select id="link-{{ $player->id }}" wire:model="guestLinks.{{ $player->id }}"
+                                                class="{{ $inputClass }} w-28 cursor-pointer py-1 text-xs">
+                                            <option value="">Link to…</option>
+                                            @foreach ($pickable as $person)
+                                                <option value="{{ $person->id }}">{{ $person->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="button" wire:click="linkGuest({{ $player->id }})"
+                                                class="{{ $smallBtn }} border-gold px-2 py-1 text-gold hover:bg-gold hover:text-ink">Link</button>
+                                    </span>
+                                @endif
                                 <button type="button" wire:click="removePlayer({{ $player->id }})"
                                         class="{{ $iconBtn }} h-7 w-7 hover:border-blood hover:text-blood-bright"
                                         aria-label="Remove {{ $player->displayName() }}">✕</button>
@@ -111,6 +139,28 @@
                                 class="{{ $smallBtn }} border-gold text-gold hover:bg-gold hover:text-ink">Add</button>
                     </div>
                     @error("newPlayers.{$team->id}") <p class="{{ $error }}">{{ $message }}</p> @enderror
+
+                    @if ($tournament->isBowling())
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <label for="add-guest-{{ $team->id }}" class="sr-only">Guest name</label>
+                            <input id="add-guest-{{ $team->id }}" type="text" wire:model="newGuests.{{ $team->id }}.name"
+                                   wire:keydown.enter="addGuest({{ $team->id }})" placeholder="Or add a guest by name…"
+                                   class="{{ $inputClass }} flex-1 basis-40">
+                            <label for="add-guest-division-{{ $team->id }}" class="sr-only">Guest division</label>
+                            <select id="add-guest-division-{{ $team->id }}" wire:model="newGuests.{{ $team->id }}.division"
+                                    class="{{ $inputClass }} w-auto cursor-pointer">
+                                @foreach (Division::cases() as $division)
+                                    <option value="{{ $division->value }}">{{ $division->label() }}</option>
+                                @endforeach
+                            </select>
+                            <button type="button" wire:click="addGuest({{ $team->id }})"
+                                    class="{{ $smallBtn }} border-gold text-gold hover:bg-gold hover:text-ink">Add guest</button>
+                        </div>
+                        @error("newGuests.{$team->id}") <p class="{{ $error }}">{{ $message }}</p> @enderror
+                    @endif
+                    @foreach ($team->players->filter->isGuest() as $guest)
+                        @error("guestLinks.{$guest->id}") <p class="{{ $error }}">{{ $guest->displayName() }}: {{ $message }}</p> @enderror
+                    @endforeach
                 </div>
             </div>
         @endforeach
@@ -127,6 +177,7 @@
         </div>
     </div>
 
+    @unless ($tournament->isBowling())
     {{-- ============================================================= fixtures --}}
     <x-ui.section-head>Group matches</x-ui.section-head>
     <p class="-mt-1 mb-4 font-cond text-sm tracking-wide text-bone-dim">
@@ -168,6 +219,8 @@
         <button type="button" wire:click="addFixture" @disabled($teams->count() < 2)
                 class="{{ $smallBtn }} border-gold text-gold hover:bg-gold hover:text-ink">Add match</button>
     </div>
+
+    @endunless
 
     {{-- ============================================================ programme --}}
     <x-ui.section-head>Programme</x-ui.section-head>

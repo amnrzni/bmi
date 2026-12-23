@@ -40,6 +40,14 @@
                                 <input id="location" type="text" wire:model="location" class="{{ $inputClass }}">
                             </div>
                         </div>
+                        <div>
+                            <label for="format" class="{{ $labelClass }}">Format</label>
+                            <select id="format" wire:model="format" class="{{ $inputClass }} cursor-pointer">
+                                @foreach (\App\Models\Tournament::FORMATS as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
 
                     <div class="mt-6 flex flex-wrap gap-3">
@@ -52,7 +60,7 @@
 
         <div class="grid gap-3">
             @forelse ($tournaments as $tournament)
-                <a href="{{ route('tournaments.show', $tournament) }}" wire:key="tournament-{{ $tournament->id }}"
+                <a href="{{ $tournament->publicUrl() }}" wire:key="tournament-{{ $tournament->id }}"
                    class="flex items-center gap-4 border border-ink-3 bg-ink-2 px-5 py-4 transition hover:border-gold">
                     <div class="border-r border-ink-3 pr-4 text-center">
                         <div class="font-display text-[26px] leading-none font-bold text-gold">
@@ -70,7 +78,11 @@
                         </div>
                         <div class="font-cond text-xs tracking-wide-cond text-bone-dim uppercase">
                             {{ $tournament->teams_count }} {{ Str::plural('team', $tournament->teams_count) }}
-                            · {{ $tournament->fixtures_count }} {{ Str::plural('match', $tournament->fixtures_count) }}
+                            @if ($tournament->isBowling())
+                                · {{ $tournament->players_count }} {{ Str::plural('bowler', $tournament->players_count) }}
+                            @else
+                                · {{ $tournament->fixtures_count }} {{ Str::plural('match', $tournament->fixtures_count) }}
+                            @endif
                         </div>
                     </div>
                     <span class="flex-none font-display text-xl text-gold" aria-hidden="true">›</span>

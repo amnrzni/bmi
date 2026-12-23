@@ -36,6 +36,15 @@ class Setup extends Component
     /** team id => ['user_id' => '', 'division' => 'men'] */
     public array $newPlayers = [];
 
+    /** team id => lane text, bowling only. */
+    public array $teamLanes = [];
+
+    /** team id => ['name' => '', 'division' => 'men'], bowling only. */
+    public array $newGuests = [];
+
+    /** guest player id => roster user id, for linking a guest to their account. */
+    public array $guestLinks = [];
+
     /** @var list<array{time: string, activity: string, detail: string, kind: string}> */
     public array $programme = [];
 
@@ -157,6 +166,61 @@ class Setup extends Component
         $this->flash = "{$user->name} is in {$team->name} ({$division->label()}).";
     }
 
+    public function saveLane(int $teamId): void
+    {
+        $team = $this->tournament->teams()->findOrFail($teamId);
+        $team->update(['lane' => mb_substr(trim((string) ($this->teamLanes[$teamId] ?? '')), 0, 30) ?: null]);
+    }
+
+    /** Bowling squads can include people who aren't on the roster. */
+    public function addGuest(int $teamId): void
+    {
+        abort_unless($this->tournament->isBowling(), 404);
+
+        $team = $this->tournament->teams()->findOrFail($teamId);
+        $name = trim((string) ($this->newGuests[$teamId]['name'] ?? ''));
+        $division = Division::tryFrom((string) ($this->newGuests[$teamId]['division'] ?? ''));
+
+        if ($name === '' || ! $division) {
+            $this->addError("newGuests.{$teamId}", 'Type the guest\'s name and pick a division.');
+
+            return;
+        }
+
+        $team->players()->create([
+            'tournament_id' => $this->tournament->id,
+            'guest_name' => mb_substr($name, 0, 255),
+            'division' => $division,
+        ]);
+
+        $this->newGuests[$teamId]['name'] = '';
+        $this->resetValidation("newGuests.{$teamId}");
+        $this->flash = "{$name} (guest) is in {$team->name}.";
+    }
+
+    /**
+     * Turn a guest row into a roster member's, keeping the scores already on
+     * it. For a name the import couldn't place safely, once an admin knows who
+     * it is — and the only way a captain placed as a guest can then sign in.
+     */
+    public function linkGuest(int $playerId): void
+    {
+        $player = $this->tournament->players()->whereNull('user_id')->findOrFail($playerId);
+        $user = $this->pickableUsers()->firstWhere('id', (int) ($this->guestLinks[$playerId] ?? 0));
+
+        if (! $user) {
+            $this->addError("guestLinks.{$playerId}", 'Pick someone from the roster.');
+
+            return;
+        }
+
+        $was = $player->displayName();
+        $player->update(['user_id' => $user->id, 'guest_name' => null]);
+
+        unset($this->guestLinks[$playerId]);
+        $this->flash = "{$was} is now linked to {$user->name}. Their scores stay.";
+    }
+
     public function removePlayer(int $playerId): void
     {
         $player = $this->tournament->players()->with('user')->findOrFail($playerId);
@@ -275,7 +339,8 @@ class Setup extends Component
         return User::query()
             ->whereNull('left_at')
             ->whereNull('anonymised_at')
-            ->whereNotIn('id', $this->tournament->players()->select('user_id'))
+            // whereNotNull: a guest's null user_id would make NOT IN match nobody.
+            ->whereNotIn('id', $this->tournament->players()->whereNotNull('user_id')->select('user_id'))
             ->orderBy('name')
             ->get();
     }
@@ -285,6 +350,10 @@ class Setup extends Component
         $teams = $this->tournament->teams()->get();
 
         $this->teamNames = $teams->pluck('name', 'id')->all();
+        $this->teamLanes = $teams->mapWithKeys(fn ($team) => [$team->id => (string) $team->lane])->all();
+        $this->newGuests = $teams->mapWithKeys(fn ($team) => [
+            $team->id => $this->newGuests[$team->id] ?? ['name' => '', 'division' => Division::Men->value],
+        ])->all();
         $this->newPlayers = $teams->mapWithKeys(fn ($team) => [
             $team->id => $this->newPlayers[$team->id] ?? ['user_id' => '', 'division' => Division::Men->value],
         ])->all();
