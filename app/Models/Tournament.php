@@ -18,6 +18,12 @@ class Tournament extends Model
 {
     protected $guarded = ['id'];
 
+    /** Same as the column defaults, so a tournament not yet re-read agrees with the database. */
+    protected $attributes = [
+        'bowling_game1_open' => true,
+        'bowling_game2_open' => false,
+    ];
+
     /** Row styles for the running order. Display only; nothing keys on them. */
     public const PROGRAMME_KINDS = ['general', 'match', 'break', 'final'];
 
@@ -29,6 +35,8 @@ class Tournament extends Model
         return [
             'starts_at' => 'datetime',
             'programme' => 'array',
+            'bowling_game1_open' => 'boolean',
+            'bowling_game2_open' => 'boolean',
         ];
     }
 
@@ -60,6 +68,12 @@ class Tournament extends Model
     public function isBowling(): bool
     {
         return $this->format === 'bowling';
+    }
+
+    /** Whether captains may key in this bowling game. Admins always may. */
+    public function bowlingGameOpen(int $game): bool
+    {
+        return (bool) $this->getAttribute("bowling_game{$game}_open");
     }
 
     /** The public page for this tournament, whichever format it is. */

@@ -116,6 +116,14 @@ class Bowling extends Component
         $text = trim((string) $value);
         $field = "scores.{$playerId}.{$game}";
 
+        if (in_array($game, BowlingRecorder::GAMES, true) && ! $this->isAdmin() && ! $this->tournament->bowlingGameOpen($game)) {
+            // Put the box back to what is stored: nothing was saved.
+            $this->scores[$playerId][$game] = (string) ($player->bowlingGames()->where('game', $game)->value('score') ?? '');
+            $this->addError($field, "Game {$game} isn't open for scores yet.");
+
+            return;
+        }
+
         if ($text !== '' && (! ctype_digit($text) || (int) $text > BowlingRecorder::MAX_SCORE)) {
             $this->addError($field, 'A score is 0 to '.BowlingRecorder::MAX_SCORE.'.');
 
@@ -156,6 +164,18 @@ class Bowling extends Component
 
         $this->reset($field);
         $this->flash = "Game {$game} photo saved for {$team->name}.";
+    }
+
+    /** Open or lock a game for captains. Admins can key in either regardless. */
+    public function toggleGame(int $game): void
+    {
+        abort_unless($this->isAdmin(), 403);
+        abort_unless(in_array($game, BowlingRecorder::GAMES, true), 404);
+
+        $column = "bowling_game{$game}_open";
+        $this->tournament->update([$column => ! $this->tournament->{$column}]);
+
+        $this->flash = "Game {$game} is now ".($this->tournament->{$column} ? 'open' : 'locked').' for captains.';
     }
 
     // ---------------------------------------------------------------- squads

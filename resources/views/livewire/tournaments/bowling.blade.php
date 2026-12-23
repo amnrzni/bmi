@@ -42,9 +42,20 @@
         </p>
 
         @if ($isAdmin)
-            <div class="mt-5 flex flex-wrap justify-center gap-2">
+            <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
                 <a href="{{ route('tournaments.setup', $tournament) }}"
                    class="{{ $smallBtn }} border-gold text-gold hover:bg-gold hover:text-ink">Set up teams &amp; lanes</a>
+                <span class="ml-2 font-cond text-xs font-semibold tracking-wide-cond text-bone-dim uppercase">Captains can key in:</span>
+                @foreach (BowlingRecorder::GAMES as $game)
+                    @php $open = $tournament->bowlingGameOpen($game); @endphp
+                    <button type="button" wire:click="toggleGame({{ $game }})" aria-pressed="{{ $open ? 'true' : 'false' }}"
+                            wire:confirm="{{ $open ? "Lock game {$game}? Captains won't be able to change its scores." : "Open game {$game} for captains?" }}"
+                            @class([
+                                $smallBtn,
+                                'border-[#3fbf7f] bg-[#3fbf7f]/15 text-[#3fbf7f]' => $open,
+                                'border-blood bg-blood/15 text-blood-bright' => ! $open,
+                            ])>Game {{ $game }} · {{ $open ? 'Open' : 'Locked' }}</button>
+                @endforeach
             </div>
         @endif
 
@@ -282,11 +293,22 @@
                         <small class="font-cond text-xs font-semibold tracking-[0.06em] text-bone-dim">
                             @if ($canScore)
                                 Each score saves as you leave its box. Leave a box empty to clear it.
+                                @if (! $isAdmin)
+                                    @foreach (BowlingRecorder::GAMES as $game)
+                                        @unless ($tournament->bowlingGameOpen($game))
+                                            <span class="mt-1 block text-[#ffe08a]">🔒 Game {{ $game }} is locked until the organisers open it.</span>
+                                        @endunless
+                                    @endforeach
+                                @endif
                             @else
                                 {{ $captain?->displayName() ?? 'No captain yet' }} · captain {{ $team->name }}
                             @endif
                         </small>
                     </span>
+                    @if ($canScore && ! $isAdmin && collect(BowlingRecorder::GAMES)->contains(fn ($g) => ! $tournament->bowlingGameOpen($g)))
+                        <button type="button" wire:click="$refresh"
+                                class="flex-none cursor-pointer rounded-[3px] border border-gold px-3.5 py-2 font-cond text-[11px] font-bold tracking-[0.14em] text-gold uppercase hover:bg-gold hover:text-ink">Refresh</button>
+                    @endif
                     @guest
                         <a href="{{ route('login') }}"
                            class="flex-none rounded-[3px] border border-gold bg-gold px-3.5 py-2 font-cond text-[11px] font-bold tracking-[0.14em] text-ink uppercase hover:bg-gold-bright">Sign in</a>
@@ -342,10 +364,10 @@
                             </span>
 
                             @foreach (BowlingRecorder::GAMES as $game)
-                                @if ($canScore)
+                                @if ($canScore && ($isAdmin || $tournament->bowlingGameOpen($game)))
                                     <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="–"
                                            value="{{ $scores[$player->id][$game] ?? '' }}"
-                                           wire:model.blur="scores.{{ $player->id }}.{{ $game }}"
+                                           wire:model.live.blur="scores.{{ $player->id }}.{{ $game }}"
                                            aria-label="{{ $player->displayName() }} game {{ $game }}"
                                            @class([
                                                'h-12 w-full rounded-[3px] border-[1.5px] bg-black text-center font-display text-2xl font-bold text-bone outline-none placeholder:text-bone-dim/40 focus:border-gold focus:shadow-[0_0_0_3px_rgba(201,165,78,0.18)] sm:text-[26px]',
@@ -353,8 +375,12 @@
                                                'border-[#4a3a22]' => ! $errors->has("scores.{$player->id}.{$game}"),
                                            ])>
                                 @else
-                                    <span class="flex h-12 items-center justify-center rounded-[3px] border border-[#1c1c1c] bg-[#0d0d0d] font-display text-2xl font-bold text-bone">
-                                        {{ $board->score($player, $game) ?? '–' }}
+                                    <span @class([
+                                        'flex h-12 items-center justify-center rounded-[3px] border font-display text-2xl font-bold',
+                                        'border-dashed border-[#4a3a22] bg-[#050505] text-bone/40' => $canScore,
+                                        'border-[#1c1c1c] bg-[#0d0d0d] text-bone' => ! $canScore,
+                                    ]) @if ($canScore) title="Game {{ $game }} is locked" @endif>
+                                        {{ $board->score($player, $game) ?? ($canScore ? '🔒' : '–') }}
                                     </span>
                                 @endif
                             @endforeach

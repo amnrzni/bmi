@@ -16,7 +16,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     $this->admin = User::factory()->admin()->create();
-    $this->tournament = Tournament::create(['name' => 'Bowl Night', 'slug' => 'bowl-night', 'format' => 'bowling']);
+    $this->tournament = Tournament::create(['name' => 'Bowl Night', 'slug' => 'bowl-night', 'format' => 'bowling', 'bowling_game2_open' => true]);
     $this->teamA = $this->tournament->teams()->create(['name' => 'Team A', 'lane' => '1 & 2', 'sort_order' => 1]);
     $this->teamB = $this->tournament->teams()->create(['name' => 'Team B', 'lane' => '3 & 4', 'sort_order' => 2]);
 
@@ -103,7 +103,7 @@ it('rejects impossible scores and clears a box left blank', function () {
 });
 
 it('shows inputs only to people who may score', function () {
-    $box = 'wire:model.blur="scores.'.$this->bowlerA->id.'.1"';
+    $box = 'wire:model.live.blur="scores.'.$this->bowlerA->id.'.1"';
 
     // Signed out first: Livewire::actingAs below stays signed in for the test.
     $this->get(route('tournaments.bowling', ['tournament' => $this->tournament, 'team' => $this->teamA->id]))
@@ -113,6 +113,50 @@ it('shows inputs only to people who may score', function () {
 
     ($this->page)($this->captainA)->assertSeeHtml($box);
     ($this->page)($this->memberA)->assertDontSeeHtml($box)->assertSee('captain');
+});
+
+it('saves a score as soon as the box is left, not with the next click', function () {
+    // Livewire 4's plain .blur only updates the browser's copy; .live sends it.
+    ($this->page)($this->captainA)->assertSeeHtml('wire:model.live.blur="scores.'.$this->bowlerA->id.'.1"');
+});
+
+// ------------------------------------------------------------------ game locks
+
+it('starts a new tournament with game 2 locked', function () {
+    $fresh = Tournament::create(['name' => 'New', 'slug' => 'new', 'format' => 'bowling'])->fresh();
+
+    expect($fresh->bowlingGameOpen(1))->toBeTrue()->and($fresh->bowlingGameOpen(2))->toBeFalse();
+});
+
+it('keeps captains out of a locked game but lets admins correct it', function () {
+    $this->tournament->update(['bowling_game2_open' => false]);
+
+    ($this->page)($this->captainA)
+        ->assertSee('Game 2 is locked')
+        ->assertDontSeeHtml('wire:model.live.blur="scores.'.$this->bowlerA->id.'.2"')
+        ->set("scores.{$this->bowlerA->id}.2", '150')
+        ->assertHasErrors("scores.{$this->bowlerA->id}.2")
+        ->assertSet("scores.{$this->bowlerA->id}.2", '')
+        ->set("scores.{$this->bowlerA->id}.1", '140')
+        ->assertHasNoErrors("scores.{$this->bowlerA->id}.1");
+
+    expect($this->bowlerA->bowlingGames()->pluck('score', 'game')->all())->toBe([1 => 140]);
+
+    ($this->page)($this->admin)->set("scores.{$this->bowlerA->id}.2", '150')->assertHasNoErrors();
+    expect($this->bowlerA->bowlingGames()->where('game', 2)->value('score'))->toBe(150);
+});
+
+it('lets only admins open and lock games', function () {
+    $this->tournament->update(['bowling_game2_open' => false]);
+
+    ($this->page)($this->captainA)->call('toggleGame', 2)->assertForbidden();
+    expect($this->tournament->fresh()->bowlingGameOpen(2))->toBeFalse();
+
+    ($this->page)($this->admin)->call('toggleGame', 2)->assertSee('Game 2 is now open');
+    expect($this->tournament->fresh()->bowlingGameOpen(2))->toBeTrue();
+
+    ($this->page)($this->admin)->call('toggleGame', 1);
+    expect($this->tournament->fresh()->bowlingGameOpen(1))->toBeFalse();
 });
 
 // ------------------------------------------------------------------ the board
