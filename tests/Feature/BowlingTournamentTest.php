@@ -304,3 +304,41 @@ it('imports the KUDETAH squads, making guests of names it cannot place', functio
     $this->artisan('tournaments:kudetah-bowling')->assertSuccessful();
     expect($t->players()->count())->toBe(65);
 });
+
+it('prefers an exact name over a longer one that contains it', function () {
+    $mior = User::factory()->create(['name' => 'Mior']);
+    User::factory()->create(['name' => 'Mior Hariz']);
+    $nadiah = User::factory()->create(['name' => 'Nadiah']);
+    User::factory()->create(['name' => 'Adam (Nadiah)']);
+
+    $this->artisan('tournaments:kudetah-bowling')->assertSuccessful();
+
+    $t = Tournament::firstWhere('slug', 'kudetah-bowling');
+    expect($t->players()->where('user_id', $mior->id)->sole()->is_captain)->toBeTrue()
+        ->and($t->players()->where('user_id', $nadiah->id)->sole()->is_captain)->toBeTrue();
+});
+
+it('upgrades a hand-made tournament from before bowling existed', function () {
+    $shannis = User::factory()->create(['name' => 'Shannis']);
+    $zaid = User::factory()->create(['name' => 'Zaid']);
+
+    $t = Tournament::create(['name' => 'KUDETAH Bowling', 'slug' => 'kudetah-bowling']); // format defaults to group
+    $a = $t->teams()->create(['name' => 'Team A', 'sort_order' => 1]);
+    $b = $t->teams()->create(['name' => 'Team B', 'sort_order' => 2, 'lane' => 'Lane 99']);
+    $t->players()->create(['tournament_team_id' => $a->id, 'user_id' => $shannis->id, 'division' => Division::Women]);
+    $t->players()->create(['tournament_team_id' => $b->id, 'user_id' => $zaid->id, 'division' => Division::Men]);
+
+    $this->artisan('tournaments:kudetah-bowling --dry-run')->assertSuccessful();
+    expect($t->fresh()->isBowling())->toBeFalse();
+
+    $this->artisan('tournaments:kudetah-bowling')
+        ->expectsOutputToContain('in Team B on the site, Team A on the sheet')
+        ->assertSuccessful();
+
+    $t->refresh();
+    expect($t->isBowling())->toBeTrue()
+        ->and($a->fresh()->lane)->toBe('1 & 2')
+        ->and($b->fresh()->lane)->toBe('Lane 99')                       // a lane already set is kept
+        ->and($t->players()->where('user_id', $shannis->id)->sole()->is_captain)->toBeTrue()
+        ->and($t->players()->where('user_id', $zaid->id)->sole()->tournament_team_id)->toBe($b->id); // not moved
+});

@@ -26,8 +26,10 @@ use Illuminate\Support\Str;
  * Captains score their team by signing in, so a captain left as a guest can't
  * score until they are linked. The command lists those last.
  *
- * Safe to re-run: an existing tournament keeps its teams and lanes, and anyone
- * already in a squad (as a member or as a guest of the same name) is skipped.
+ * Safe to re-run: an existing tournament keeps its teams, and anyone already in
+ * a squad (as a member or as a guest of the same name) is skipped. One made
+ * before bowling existed is switched to the bowling format, and a team with no
+ * lane gets the sheet's.
  */
 class KudetahBowling extends Command
 {
@@ -63,7 +65,8 @@ class KudetahBowling extends Command
         $tournament = Tournament::firstWhere('slug', self::SLUG);
 
         if ($tournament) {
-            $this->components->twoColumnDetail('Tournament', '<fg=gray>already exists — teams and lanes left alone</>');
+            $this->components->twoColumnDetail('Tournament', '<fg=gray>already exists — teams left alone</>');
+            $this->upgrade($tournament, $dryRun);
         } elseif ($dryRun) {
             $this->components->twoColumnDetail('Tournament', '<fg=green>would be created</>');
         } else {
@@ -82,7 +85,48 @@ class KudetahBowling extends Command
             $this->line('  Link each one to their roster account on the setup screen'.($tournament ? ': '.route('tournaments.setup', $tournament) : '.'));
         }
 
+        if ($tournament) {
+            $this->captainSummary($tournament);
+        }
+
         return self::SUCCESS;
+    }
+
+    /** A tournament made by hand before bowling existed is a group one, and its teams have no lanes. */
+    private function upgrade(Tournament $tournament, bool $dryRun): void
+    {
+        if (! $tournament->isBowling()) {
+            $dryRun || $tournament->update(['format' => 'bowling']);
+            $this->components->twoColumnDetail('Format', '<fg=green>'.($dryRun ? 'would switch' : 'switched').' to bowling</>');
+        }
+
+        foreach (self::SQUADS as $name => [$lane]) {
+            $team = $tournament->teams()->where('name', $name)->first();
+
+            if ($team && blank($team->lane)) {
+                $dryRun || $team->update(['lane' => $lane]);
+                $this->components->twoColumnDetail("{$name} lane", '<fg=green>'.($dryRun ? 'would set' : 'set')." to {$lane}</>");
+            }
+        }
+    }
+
+    /** Who can score each team once this has run: the thing to check before the first ball. */
+    private function captainSummary(Tournament $tournament): void
+    {
+        $this->newLine();
+        $this->line('  <options=bold>Captains on the site</> (only these people can key in scores)');
+
+        $teams = $tournament->teams()->with(['players' => fn ($q) => $q->where('is_captain', true)->with('user')])->orderBy('sort_order')->get();
+
+        foreach ($teams as $team) {
+            $names = $team->players->map->displayName();
+            $sheet = self::CAPTAINS[$team->name] ?? null;
+
+            $this->components->twoColumnDetail(
+                "  {$team->name}".($sheet ? " (sheet: {$sheet})" : ''),
+                $names->isEmpty() ? '<fg=red>no captain — only admins can score</>' : $names->implode(', ')
+            );
+        }
     }
 
     private function createTournament(): Tournament
@@ -165,7 +209,18 @@ class KudetahBowling extends Command
                     : $p->tournament_team_id === $team->id && $p->user_id === null && $p->guest_name === $row['name']);
 
                 if ($already) {
-                    $this->components->twoColumnDetail($label, '<fg=gray>already in a squad</>');
+                    $note = 'already in a squad';
+
+                    if ($already->tournament_team_id !== $team->id) {
+                        $elsewhere = $tournament->teams()->whereKey($already->tournament_team_id)->value('name');
+                        $note = "<fg=yellow>in {$elsewhere} on the site, {$teamName} on the sheet — left as is</>";
+                    } elseif ($row['captain'] && ! $already->is_captain && ! $already->isGuest()
+                        && ! $team->players()->where('is_captain', true)->exists()) {
+                        $dryRun || $already->update(['is_captain' => true]);
+                        $note = '<fg=green>already in the squad, '.($dryRun ? 'would be made' : 'made').' captain</>';
+                    }
+
+                    $this->components->twoColumnDetail($label, str_starts_with($note, '<') ? $note : "<fg=gray>{$note}</>");
 
                     continue;
                 }
@@ -202,12 +257,18 @@ class KudetahBowling extends Command
         return [$members, $guests, $guestCaptains];
     }
 
-    /** Roster members whose name contains every word of the sheet's name. */
+    /**
+     * Roster members whose name contains every word of the sheet's name. A
+     * member whose whole name is exactly the sheet's wins outright: "Mior" is
+     * the roster's "Mior", not "Mior Hariz".
+     */
     private function candidates(string $name, Collection $users): Collection
     {
         $wanted = $this->words($name);
+        $matches = $users->filter(fn (User $user) => array_diff($wanted, $this->words($user->name)) === [])->values();
+        $exact = $matches->filter(fn (User $user) => $this->words($user->name) === $wanted)->values();
 
-        return $users->filter(fn (User $user) => array_diff($wanted, $this->words($user->name)) === [])->values();
+        return $exact->isNotEmpty() ? $exact : $matches;
     }
 
     /** @return list<string> */
